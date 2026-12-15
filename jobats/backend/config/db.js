@@ -1,61 +1,54 @@
 const mongoose = require("mongoose");
 
+// Reuse connections across Vercel warm invocations
 let connectionPromise = null;
 
 const connectDB = async() => {
+    // Already connected
+    if (mongoose.connection.readyState === 1) {
+        return mongoose.connection;
+    }
+
+    // Reuse an ongoing connection attempt
+    if (connectionPromise) {
+        return connectionPromise;
+    }
+
+    const uri = process.env.MONGODB_URI;
+
+    if (!uri) {
+        throw new Error("MONGODB_URI is missing");
+    }
+
+    if (!uri.startsWith("mongodb://") &&
+        !uri.startsWith("mongodb+srv://")
+    ) {
+        throw new Error("Invalid MongoDB connection string");
+    }
+
+    console.log("Connecting to MongoDB...");
+
+    connectionPromise = mongoose.connect(uri, {
+        serverSelectionTimeoutMS: 15000,
+        connectTimeoutMS: 15000,
+        maxPoolSize: 10,
+        minPoolSize: 0,
+        bufferCommands: false
+    });
+
     try {
-        // Check MongoDB connection
-        if (mongoose.connection.readyState === 1) {
-            console.log("MongoDB already connected");
-            return mongoose.connection;
-        }
-
-        // Reuse an existing connection attempt
-        if (connectionPromise) {
-            return await connectionPromise;
-        }
-
-        // Get MongoDB connection string
-        const uri = process.env.MONGODB_URI;
-
-        if (!uri) {
-            throw new Error(
-                "MONGODB_URI is missing from environment variables"
-            );
-        }
-
-        if (!uri.startsWith("mongodb://") &&
-            !uri.startsWith("mongodb+srv://")
-        ) {
-            throw new Error("Invalid MongoDB connection string");
-        }
-
-        console.log("Connecting to MongoDB...");
-
-        // Connect to MongoDB Atlas
-        connectionPromise = mongoose.connect(uri, {
-            serverSelectionTimeoutMS: 15000,
-            connectTimeoutMS: 15000,
-            maxPoolSize: 10,
-            minPoolSize: 0,
-            bufferCommands: false
-        });
-
-        const connection = await connectionPromise;
+        await connectionPromise;
 
         console.log(
-            `MongoDB Connected Successfully: ${connection.connection.host}`
+            "MongoDB Connected:",
+            mongoose.connection.host
         );
 
-        return connection.connection;
-
+        return mongoose.connection;
     } catch (error) {
-        console.error(
-            "MongoDB Connection Error:",
-            error.message
-        );
-
         connectionPromise = null;
+
+        console.error("MongoDB Connection Error:", error.message);
 
         throw error;
     }

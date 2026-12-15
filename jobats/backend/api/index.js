@@ -26,3 +26,25 @@ module.exports = async(req, res) => {
         });
     }
 };
+
+
+const app = require("../server");
+const connectDB = require("../config/db");
+
+module.exports = async(req, res) => {
+    try {
+        // Connect to MongoDB before processing API requests
+        await connectDB();
+
+        // Pass request to Express
+        return app(req, res);
+
+    } catch (error) {
+        console.error("Vercel Backend Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Backend database connection failed"
+        });
+    }
+};
