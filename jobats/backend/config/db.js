@@ -1,74 +1,64 @@
 const mongoose = require("mongoose");
-const fs = require("fs");
-const path = require("path");
 
-let memoryServer = null;
+let connectionPromise = null;
 
-const likelyHasUnescapedAtInPassword = (uri) => {
-  const parts = uri.split("://");
-  if (parts.length < 2) return false;
-  const afterScheme = parts.slice(1).join("://");
-  const atCount = (afterScheme.match(/@/g) || []).length;
-  return atCount > 1;
-};
+const connectDB = async() => {
+    try {
+        // Check MongoDB connection
+        if (mongoose.connection.readyState === 1) {
+            console.log("MongoDB already connected");
+            return mongoose.connection;
+        }
 
-const connectMemoryDB = async () => {
-  const { MongoMemoryServer } = require("mongodb-memory-server");
+        // Reuse an existing connection attempt
+        if (connectionPromise) {
+            return await connectionPromise;
+        }
 
-  const dbPath = path.join(__dirname, "..", ".mongo-data");
-  const downloadDir = path.join(__dirname, "..", ".mongo-binaries");
+        // Get MongoDB connection string
+        const uri = process.env.MONGODB_URI;
 
-  fs.mkdirSync(dbPath, { recursive: true });
-  fs.mkdirSync(downloadDir, { recursive: true });
+        if (!uri) {
+            throw new Error(
+                "MONGODB_URI is missing from environment variables"
+            );
+        }
 
-  memoryServer = await MongoMemoryServer.create({
-    instance: { dbPath },
-    binary: { downloadDir }
-  });
+        if (!uri.startsWith("mongodb://") &&
+            !uri.startsWith("mongodb+srv://")
+        ) {
+            throw new Error("Invalid MongoDB connection string");
+        }
 
-  const memUri = memoryServer.getUri();
-  const conn = await mongoose.connect(memUri);
+        console.log("Connecting to MongoDB...");
 
-  console.log(`✅ In-memory MongoDB Connected: ${conn.connection.host}`);
-};
+        // Connect to MongoDB Atlas
+        connectionPromise = mongoose.connect(uri, {
+            serverSelectionTimeoutMS: 15000,
+            connectTimeoutMS: 15000,
+            maxPoolSize: 10,
+            minPoolSize: 0,
+            bufferCommands: false
+        });
 
-const connectDB = async () => {
-  try {
+        const connection = await connectionPromise;
 
-    const uri = process.env.MONGODB_URI;
+        console.log(
+            `MongoDB Connected Successfully: ${connection.connection.host}`
+        );
 
-    // Use real MongoDB if URI exists
-    if (uri && (uri.startsWith("mongodb://") || uri.startsWith("mongodb+srv://"))) {
-      if (likelyHasUnescapedAtInPassword(uri)) {
-        console.warn("⚠️ MONGODB_URI may contain an unescaped '@' in the password. URL-encode it as '%40'.");
-      }
+        return connection.connection;
 
-      const conn = await mongoose.connect(uri, {
-        serverSelectionTimeoutMS: 8000,
-        connectTimeoutMS: 8000
-      });
+    } catch (error) {
+        console.error(
+            "MongoDB Connection Error:",
+            error.message
+        );
 
-      console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
+        connectionPromise = null;
 
-      return;
+        throw error;
     }
-
-    console.warn("⚠️ MONGODB_URI missing, starting in-memory MongoDB");
-    await connectMemoryDB();
-
-  } catch (error) {
-
-    const rawMessage = String(error?.message || "");
-    const isAtlasWhitelist = /whitelist|not\s+whitelisted|IP that isn't whitelisted|Could not connect to any servers/i.test(rawMessage);
-    if (isAtlasWhitelist) {
-      console.error("❌ MongoDB Atlas blocked the connection (IP not whitelisted). Falling back to local in-memory MongoDB.");
-      await mongoose.disconnect().catch(() => {});
-      await connectMemoryDB();
-    } else {
-      console.error(`❌ MongoDB Connection Error: ${rawMessage}`);
-      process.exit(1);
-    }
-  }
 };
 
 module.exports = connectDB;
