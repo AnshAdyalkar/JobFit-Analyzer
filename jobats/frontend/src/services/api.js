@@ -4,16 +4,13 @@ import axios from "axios";
 // 1. API CONFIGURATION
 // ==========================================
 
-const BASE_URL = (
-    process.env.REACT_APP_API_URL || "http://localhost:5000"
-).replace(/\/$/, "");
+const BASE_URL = process.env.REACT_APP_API_URL ||
+    "http://localhost:5000";
 
-const API_URL = BASE_URL.endsWith("/api") ?
-    BASE_URL :
-    `${BASE_URL}/api`;
+const API_URL = BASE_URL.replace(/\/$/, "");
 
 const api = axios.create({
-    baseURL: API_URL,
+    baseURL: `${API_URL}/api`,
     headers: {
         "Content-Type": "application/json",
     },
