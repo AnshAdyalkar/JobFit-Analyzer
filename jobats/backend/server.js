@@ -20,8 +20,6 @@ const app = express();
 // CORS Configuration
 // ============================
 
-const cors = require("cors");
-
 const allowedOrigins = [
     "http://localhost:3000",
     "http://localhost:5173",
@@ -29,7 +27,7 @@ const allowedOrigins = [
 ];
 
 app.use(cors({
-    origin: function(origin, callback) {
+    origin: (origin, callback) => {
         if (!origin || allowedOrigins.includes(origin)) {
             callback(null, true);
         } else {
