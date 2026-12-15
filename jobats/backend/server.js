@@ -15,50 +15,43 @@ const authMiddleware = require("./middleware/auth");
 
 const app = express();
 
+// CORS Configuration
 const allowedOrigins = [
     "http://localhost:3000",
-    "http://localhost:5173",
+    "http://127.0.0.1:3000",
+    "http://10.252.168.218:3000",
     "https://job-fit-analyzer-o8b6.vercel.app"
 ];
 
 const corsOptions = {
-    origin: function(origin, callback) {
-        if (!origin) return callback(null, true);
-
-        if (allowedOrigins.includes(origin)) {
+    origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
 
-        try {
-            const url = new URL(origin);
-
-            if (
-                url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)
-            ) {
-                return callback(null, true);
-            }
-        } catch (err) {
-            return callback(new Error("Invalid origin"));
-        }
-
+        console.error("CORS blocked:", origin);
         return callback(new Error("CORS blocked: " + origin));
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    optionsSuccessStatus: 204
+    allowedHeaders: ["Content-Type", "Authorization"]
 };
 
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
 
+// Body parsers
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Home route
 app.get("/", (req, res) => {
-    res.json({ message: "Job Fit Analyzer API is running" });
+    res.json({
+        message: "Job Fit Analyzer API is running"
+    });
 });
 
+// Health check
 app.get("/api/health", (req, res) => {
     res.status(200).json({
         success: true,
@@ -67,14 +60,17 @@ app.get("/api/health", (req, res) => {
     });
 });
 
+// API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/resume", authMiddleware, resumeRoutes);
 app.use("/api/analysis", authMiddleware, analysisRoutes);
 app.use("/api/profile", authMiddleware, profileRoutes);
 app.use("/api/admin", adminRoutes);
 
+// Error handler
 app.use(errorHandler);
 
+// Local server startup
 if (require.main === module) {
     connectDB()
         .then(() => {
