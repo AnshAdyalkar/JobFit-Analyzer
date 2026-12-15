@@ -4,17 +4,48 @@ import axios from "axios";
 // 1. API CONFIGURATION
 // ==========================================
 
-const BASE_URL = process.env.REACT_APP_API_URL ||
-    "http://localhost:5000";
+// Create React App environment variable
+const configuredURL = process.env.REACT_APP_API_URL;
 
-const API_URL = BASE_URL.replace(/\/$/, "");
+const isProduction = process.env.NODE_ENV === "production";
 
+// Prevent incorrect production configuration
+if (isProduction && !configuredURL) {
+    throw new Error(
+        "REACT_APP_API_URL is missing in Vercel environment variables."
+    );
+}
+
+const BASE_URL = (
+    configuredURL || "http://localhost:5000"
+).replace(/\/+$/, "");
+
+// Prevent localhost from being used in production
+if (
+    isProduction &&
+    /^(https?:\/\/)?(localhost|127\.0\.0\.1)(:\d+)?/i.test(BASE_URL)
+) {
+    throw new Error(
+        "Localhost API URL detected in production. Check Vercel environment variables."
+    );
+}
+
+// Automatically handle /api to avoid duplicate paths
+const API_URL = BASE_URL.endsWith("/api") ?
+    BASE_URL :
+    `${BASE_URL}/api`;
+
+console.log("Environment:", isProduction ? "Production" : "Development");
+console.log("API Base URL:", API_URL);
+
+// Create Axios instance
 const api = axios.create({
-    baseURL: `${API_URL}/api`,
+    baseURL: API_URL,
     headers: {
         "Content-Type": "application/json",
     },
     withCredentials: true,
+    timeout: 30000,
 });
 
 // ==========================================
@@ -45,12 +76,17 @@ api.interceptors.response.use(
         return response;
     },
     function(error) {
-        const status = error.response && error.response.status;
+        var status = null;
+        var errorData = "Unknown API error";
 
-        console.error(
-            "API Error:",
-            (error.response && error.response.data) || error.message
-        );
+        if (error && error.response) {
+            status = error.response.status;
+            errorData = error.response.data;
+        } else if (error && error.message) {
+            errorData = error.message;
+        }
+
+        console.error("API Error:", errorData);
 
         if (status === 401) {
             localStorage.removeItem("token");
@@ -60,6 +96,7 @@ api.interceptors.response.use(
         return Promise.reject(error);
     }
 );
+
 // ==========================================
 // 4. AUTHENTICATION APIs
 // ==========================================
@@ -110,15 +147,21 @@ export const resetPassword = async(token, password) => {
 // 5. RESUME APIs
 // ==========================================
 
+// Upload resume
 export const uploadResume = async(formData) => {
     const res = await api.post(
         "/resume/upload",
-        formData
+        formData, {
+            headers: {
+                "Content-Type": "multipart/form-data",
+            },
+        }
     );
 
     return res.data;
 };
 
+// Resume history
 export const getResumeHistory = async(email) => {
     const res = await api.get(
         `/resume/history/${encodeURIComponent(email)}`
@@ -127,6 +170,7 @@ export const getResumeHistory = async(email) => {
     return res.data;
 };
 
+// Delete resume
 export const deleteResume = async(id) => {
     const res = await api.delete(
         `/resume/${encodeURIComponent(id)}`
@@ -135,7 +179,7 @@ export const deleteResume = async(id) => {
     return res.data;
 };
 
-// Download resume using authenticated Axios request
+// Download resume
 export const downloadResume = async(id) => {
     const res = await api.get(
         `/resume/download/${encodeURIComponent(id)}`, {
