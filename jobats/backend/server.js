@@ -15,12 +15,13 @@ const authMiddleware = require("./middleware/auth");
 
 const app = express();
 
-// CORS Configuration
+// CORS
 const allowedOrigins = [
     "http://localhost:3000",
+    "http://localhost:5173",
     "http://127.0.0.1:3000",
-    "http://10.252.168.218:3000",
-    "https://job-fit-analyzer-o8b6.vercel.app"
+    "https://job-fit-analyzer-o8b6.vercel.app",
+    "https://job-fit-analyzer-me2h.vercel.app"
 ];
 
 const corsOptions = {
@@ -29,29 +30,41 @@ const corsOptions = {
             return callback(null, true);
         }
 
-        console.error("CORS blocked:", origin);
+        try {
+            const url = new URL(origin);
+
+            if (
+                url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)
+            ) {
+                return callback(null, true);
+            }
+        } catch (error) {
+            return callback(new Error("Invalid origin"));
+        }
+
         return callback(new Error("CORS blocked: " + origin));
     },
+
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"]
+    allowedHeaders: ["Content-Type", "Authorization"],
+    optionsSuccessStatus: 204
 };
 
 app.use(cors(corsOptions));
-app.options(/.*/, cors(corsOptions));
 
-// Body parsers
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Home route
+// Home
 app.get("/", (req, res) => {
     res.json({
+        success: true,
         message: "Job Fit Analyzer API is running"
     });
 });
 
-// Health check
+// Health
 app.get("/api/health", (req, res) => {
     res.status(200).json({
         success: true,
@@ -60,7 +73,19 @@ app.get("/api/health", (req, res) => {
     });
 });
 
-// API routes
+// Connect MongoDB before handling database-dependent API requests
+app.use(async(req, res, next) => {
+    try {
+        await connectDB();
+        next();
+    } catch (error) {
+        console.error("MongoDB connection failed:", error);
+        next(error);
+    }
+});
+
+
+// Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/resume", authMiddleware, resumeRoutes);
 app.use("/api/analysis", authMiddleware, analysisRoutes);
@@ -70,7 +95,7 @@ app.use("/api/admin", adminRoutes);
 // Error handler
 app.use(errorHandler);
 
-// Local server startup
+// Local development
 if (require.main === module) {
     connectDB()
         .then(() => {
@@ -81,7 +106,7 @@ if (require.main === module) {
                 console.log("Server running on port " + PORT);
             });
         })
-        .catch((error) => {
+        .catch(error => {
             console.error("Database connection failed:", error);
             process.exit(1);
         });
