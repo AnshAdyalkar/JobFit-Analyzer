@@ -15,7 +15,6 @@ const authMiddleware = require("./middleware/auth");
 
 const app = express();
 
-// CORS
 const allowedOrigins = [
     "http://localhost:3000",
     "http://localhost:5173",
@@ -30,27 +29,15 @@ const corsOptions = {
             return callback(null, true);
         }
 
-        try {
-            const url = new URL(origin);
-
-            if (
-                url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)
-            ) {
-                return callback(null, true);
-            }
-        } catch (error) {
-            return callback(new Error("Invalid origin"));
-        }
-
         return callback(new Error("CORS blocked: " + origin));
     },
-
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     optionsSuccessStatus: 204
 };
 
+// CORS must run before database middleware and routes.
 app.use(cors(corsOptions));
 
 app.use(express.json());
@@ -64,7 +51,7 @@ app.get("/", (req, res) => {
     });
 });
 
-// Health
+// Health check (does not require database)
 app.get("/api/health", (req, res) => {
     res.status(200).json({
         success: true,
@@ -73,7 +60,7 @@ app.get("/api/health", (req, res) => {
     });
 });
 
-// Connect MongoDB before handling database-dependent API requests
+// Connect database for API requests
 app.use(async(req, res, next) => {
     try {
         await connectDB();
@@ -84,8 +71,7 @@ app.use(async(req, res, next) => {
     }
 });
 
-
-// Routes
+// API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/resume", authMiddleware, resumeRoutes);
 app.use("/api/analysis", authMiddleware, analysisRoutes);
@@ -97,19 +83,11 @@ app.use(errorHandler);
 
 // Local development
 if (require.main === module) {
-    connectDB()
-        .then(() => {
-            const PORT = process.env.PORT || 5000;
+    const PORT = process.env.PORT || 5000;
 
-            app.listen(PORT, () => {
-                console.log("MongoDB connected");
-                console.log("Server running on port " + PORT);
-            });
-        })
-        .catch(error => {
-            console.error("Database connection failed:", error);
-            process.exit(1);
-        });
+    app.listen(PORT, () => {
+        console.log(`Server running on port ${PORT}`);
+    });
 }
 
 module.exports = app;
